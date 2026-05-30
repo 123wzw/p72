@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>脉冲星信号处理平台 - DM-Period 交互分析</title>
+    <script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f1117; color: #e0e0e0; }
+        
+        .container { max-width: 1600px; margin: 0 auto; padding: 20px; }
+        
+        .header {
+            background: linear-gradient(135deg, #1a1f2e 0%, #2d1b4e 100%);
+            padding: 20px 30px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #333;
+        }
+        .header h1 { font-size: 24px; margin-bottom: 5px; color: #fff; }
+        .header p { color: #888; font-size: 14px; }
+        
+        .controls {
+            background: #1a1f2e;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #333;
+        }
+        .control-row { display: flex; gap: 15px; align-items: center; margin-bottom: 15px; flex-wrap: wrap; }
+        .control-row:last-child { margin-bottom: 0; }
+        
+        label { font-size: 13px; color: #aaa; min-width: 120px; }
+        
+        select, input {
+            background: #252b3b;
+            border: 1px solid #444;
+            color: #e0e0e0;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            min-width: 200px;
+        }
+        select:focus, input:focus { outline: none; border-color: #6366f1; }
+        
+        .btn {
+            background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+            border: none;
+            color: white;
+            padding: 10px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        .btn-secondary {
+            background: #374151;
+        }
+        .btn-secondary:hover { background: #4b5563; box-shadow: none; }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .stat-card {
+            background: #1a1f2e;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #333;
+        }
+        .stat-label { font-size: 12px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+        .stat-value { font-size: 28px; font-weight: 600; margin-top: 8px; }
+        .stat-value.known { color: #22c55e; }
+        .stat-value.new { color: #f59e0b; }
+        .stat-value.total { color: #6366f1; }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 20px;
+        }
+        
+        .chart-container {
+            background: #1a1f2e;
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid #333;
+        }
+        .chart-title { font-size: 16px; font-weight: 600; margin-bottom: 15px; color: #fff; }
+        
+        .candidates-panel {
+            background: #1a1f2e;
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid #333;
+            height: fit-content;
+        }
+        .candidates-title { font-size: 16px; font-weight: 600; margin-bottom: 15px; color: #fff; }
+        
+        .candidate-list { max-height: 600px; overflow-y: auto; }
+        .candidate-card {
+            background: #252b3b;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border-left: 3px solid;
+        }
+        .candidate-card.known { border-left-color: #22c55e; }
+        .candidate-card.new { border-left-color: #f59e0b; }
+        
+        .candidate-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .candidate-badge {
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .badge-known { background: #166534; color: #4ade80; }
+        .badge-new { background: #92400e; color: #fbbf24; }
+        
+        .candidate-props { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; font-size: 12px; }
+        .prop-label { color: #888; }
+        .prop-value { color: #e0e0e0; font-weight: 500; }
+        
+        .selection-info {
+            background: #252b3b;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            border: 1px dashed #444;
+        }
+        .selection-info h4 { font-size: 14px; margin-bottom: 10px; color: #aaa; }
+        .selection-info p { font-size: 12px; color: #888; margin: 4px 0; }
+        
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 400px;
+            color: #888;
+        }
+        .spinner {
+            border: 3px solid #333;
+            border-top: 3px solid #6366f1;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin-right: 15px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #666;
+        }
+        .empty-state h3 { font-size: 18px; margin-bottom: 10px; color: #888; }
+        
+        @media (max-width: 1200px) {
+            .main-content { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔭 脉冲星信号处理平台</h1>
+            <p>DM-Period 交互分析 - 框选区域重新筛选候选信号</p>
+        </div>
+
+        <div class="controls">
+            <div class="control-row">
+                <label>选择任务:</label>
+                <select id="taskSelect">
+                    <option value="">-- 加载任务列表 --</option>
+                </select>
+                <button class="btn btn-secondary" onclick="loadTasks()">刷新列表</button>
+            </div>
+            <div class="control-row">
+                <label>SNR 阈值:</label>
+                <input type="number" id="snrThreshold" value="6.0" step="0.5" min="0" style="width: 100px;">
+                <label>已知/未知:</label>
+                <select id="filterKnown" style="width: 150px;">
+                    <option value="all">全部</option>
+                    <option value="known">已知脉冲星</option>
+                    <option value="new">新候选体</option>
+                </select>
+                <button class="btn" onclick="applyFilter()">应用筛选</button>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">总候选体</div>
+                <div class="stat-value total" id="totalCandidates">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">已知脉冲星</div>
+                <div class="stat-value known" id="knownPulsars">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">新发现候选</div>
+                <div class="stat-value new" id="newCandidates">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">ATNF 星表规模</div>
+                <div class="stat-value" id="catalogSize">-</div>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="chart-container">
+                <div class="chart-title">DM-Period 图 (框选区域以重新筛选候选体)</div>
+                <div id="chart" style="width: 100%; height: 600px;">
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <span>选择任务以加载数据...</span>
+                    </div>
+                </div>
+                <div class="selection-info" id="selectionInfo" style="display: none;">
+                    <h4>📊 框选区域信息</h4>
+                    <p id="selInfo"></p>
+                    <button class="btn" onclick="refineSelection()" style="margin-top: 10px;">在此区域重新搜索</button>
+                </div>
+            </div>
+            
+            <div class="candidates-panel">
+                <div class="candidates-title">候选体列表</div>
+                <div id="candidatesList">
+                    <div class="empty-state">
+                        <h3>暂无候选体</h3>
+                        <p>选择任务并加载数据</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = '/api/v1';
+        let currentTask = null;
+        let gridData = null;
+        let allCandidates = [];
+        let filteredCandidates = [];
+        let selectionBox = null;
+
+        async function loadTasks() {
+            try {
+                const res = await fetch(`${API_BASE}/tasks`);
+                const data = await res.json();
+                const select = document.getElementById('taskSelect');
+                select.innerHTML = '<option value="">-- 选择任务 --</option>';
+                data.tasks.forEach(task => {
+                    if (task.status === 'completed') {
+                        const opt = document.createElement('option');
+                        opt.value = task.task_id;
+                        opt.textContent = `${task.task_id.slice(0,8)}... - ${task.source_name} (${task.telescope_id})`;
+                        select.appendChild(opt);
+                    }
+                });
+            } catch (e) {
+                console.error('加载任务失败:', e);
+            }
+        }
+
+        async function loadTaskData(taskId) {
+            try {
+                const res = await fetch(`${API_BASE}/tasks/${taskId}/result`);
+                currentTask = await res.json();
+                allCandidates = currentTask.matched_candidates || currentTask.candidates || [];
+                
+                updateStats();
+                
+                const gridRes = await fetch(`${API_BASE}/tasks/${taskId}/grid`);
+                gridData = await gridRes.json();
+                
+                renderChart();
+                renderCandidates();
+                
+            } catch (e) {
+                console.error('加载数据失败:', e);
+                document.getElementById('chart').innerHTML = '<div class="empty-state"><h3>加载失败</h3><p>' + e.message + '</p></div>';
+            }
+        }
+
+        function updateStats() {
+            const known = allCandidates.filter(c => c.is_known).length;
+            const newCount = allCandidates.length - known;
+            
+            document.getElementById('totalCandidates').textContent = allCandidates.length;
+            document.getElementById('knownPulsars').textContent = known;
+            document.getElementById('newCandidates').textContent = newCount;
+            document.getElementById('catalogSize').textContent = currentTask.catalog_match?.atnf_catalog_size || '-';
+        }
+
+        function renderChart() {
+            if (!gridData) return;
+            
+            const { snr_grid, dm_trials, period_trials } = gridData;
+            
+            const trace = {
+                z: snr_grid,
+                x: period_trials,
+                y: dm_trials,
+                type: 'heatmap',
+                colorscale: 'Hot',
+                hovertemplate: 'Period: %{x:.2f} ms<br>DM: %{y:.1f} pc/cm³<br>SNR: %{z:.2f}<extra></extra>',
+                showscale: true,
+                colorbar: { title: 'SNR' }
+            };
+
+            const candidateMarkers = {
+                x: allCandidates.map(c => c.period_ms),
+                y: allCandidates.map(c => c.dm_pccm3),
+                mode: 'markers',
+                type: 'scatter',
+                marker: {
+                    size: 12,
+                    color: allCandidates.map(c => c.is_known ? '#22c55e' : '#f59e0b'),
+                    line: { color: '#fff', width: 2 }
+                },
+                text: allCandidates.map(c => 
+                    (c.is_known ? '✅ ' : '🆕 ') + (c.matched_pulsar || 'New Candidate') + 
+                    '<br>Period: ' + c.period_ms.toFixed(2) + ' ms' +
+                    '<br>DM: ' + c.dm_pccm3.toFixed(1) + ' pc/cm³' +
+                    '<br>SNR: ' + c.snr.toFixed(2)
+                ),
+                hoverinfo: 'text'
+            };
+
+            const layout = {
+                plot_bgcolor: '#1a1f2e',
+                paper_bgcolor: '#1a1f2e',
+                font: { color: '#e0e0e0' },
+                xaxis: { 
+                    title: 'Period (ms)', 
+                    type: 'log',
+                    gridcolor: '#333'
+                },
+                yaxis: { 
+                    title: 'DM (pc/cm³)',
+                    gridcolor: '#333'
+                },
+                dragmode: 'select',
+                showlegend: false,
+                margin: { t: 20, r: 20, b: 50, l: 60 }
+            };
+
+            const config = {
+                responsive: true,
+                displaylogo: false,
+                modeBarButtonsToAdd: [{
+                    name: '清除选择',
+                    icon: Plotly.Icons.undo,
+                    click: function() {
+                        selectionBox = null;
+                        document.getElementById('selectionInfo').style.display = 'none';
+                        renderChart();
+                        applyFilter();
+                    }
+                }]
+            };
+
+            Plotly.newPlot('chart', [trace, candidateMarkers], layout, config);
+            
+            document.getElementById('chart').on('plotly_selected', function(eventData) {
+                if (eventData && eventData.range) {
+                    selectionBox = eventData.range;
+                    showSelectionInfo();
+                }
+            });
+        }
+
+        function showSelectionInfo() {
+            if (!selectionBox) return;
+            
+            const [xRange, yRange] = selectionBox;
+            const info = document.getElementById('selectionInfo');
+            info.style.display = 'block';
+            
+            document.getElementById('selInfo').innerHTML = `
+                <strong>Period 范围:</strong> ${xRange[0].toFixed(2)} - ${xRange[1].toFixed(2)} ms<br>
+                <strong>DM 范围:</strong> ${yRange[0].toFixed(1)} - ${yRange[1].toFixed(1)} pc/cm³
+            `;
+        }
+
+        async function refineSelection() {
+            if (!selectionBox || !currentTask) return;
+            
+            const [xRange, yRange] = selectionBox;
+            
+            try {
+                const res = await fetch(`${API_BASE}/tasks/${currentTask.task_id}/refine`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        period_min: xRange[0],
+                        period_max: xRange[1],
+                        dm_min: yRange[0],
+                        dm_max: yRange[1],
+                        snr_threshold: parseFloat(document.getElementById('snrThreshold').value)
+                    })
+                });
+                
+                const refined = await res.json();
+                allCandidates = refined.candidates;
+                updateStats();
+                renderChart();
+                renderCandidates();
+                
+            } catch (e) {
+                console.error('重新筛选失败:', e);
+                alert('重新筛选失败: ' + e.message);
+            }
+        }
+
+        function applyFilter() {
+            const snrThreshold = parseFloat(document.getElementById('snrThreshold').value);
+            const filterKnown = document.getElementById('filterKnown').value;
+            
+            filteredCandidates = allCandidates.filter(c => {
+                if (c.snr < snrThreshold) return false;
+                if (filterKnown === 'known' && !c.is_known) return false;
+                if (filterKnown === 'new' && c.is_known) return false;
+                return true;
+            });
+            
+            renderCandidates();
+            
+            if (gridData) {
+                const markers = {
+                    x: filteredCandidates.map(c => c.period_ms),
+                    y: filteredCandidates.map(c => c.dm_pccm3),
+                    mode: 'markers',
+                    type: 'scatter',
+                    marker: {
+                        size: 12,
+                        color: filteredCandidates.map(c => c.is_known ? '#22c55e' : '#f59e0b'),
+                        line: { color: '#fff', width: 2 }
+                    }
+                };
+                Plotly.deleteTraces('chart', 1);
+                Plotly.addTraces('chart', markers);
+            }
+        }
+
+        function renderCandidates() {
+            const list = document.getElementById('candidatesList');
+            const candidates = filteredCandidates.length > 0 ? filteredCandidates : allCandidates;
+            
+            if (!candidates || candidates.length === 0) {
+                list.innerHTML = '<div class="empty-state"><h3>暂无候选体</h3><p>调整筛选条件查看更多</p></div>';
+                return;
+            }
+            
+            list.innerHTML = candidates.map((c, i) => `
+                <div class="candidate-card ${c.is_known ? 'known' : 'new'}">
+                    <div class="candidate-header">
+                        <span class="candidate-badge ${c.is_known ? 'badge-known' : 'badge-new'}">
+                            ${c.is_known ? '✓ 已知' : '★ 新发现'}
+                        </span>
+                        <span style="font-size: 11px; color: #888;">#${i + 1}</span>
+                    </div>
+                    <div class="candidate-props">
+                        <span class="prop-label">周期:</span>
+                        <span class="prop-value">${c.period_ms?.toFixed(3)} ms</span>
+                        <span class="prop-label">DM:</span>
+                        <span class="prop-value">${c.dm_pccm3?.toFixed(2)}</span>
+                        <span class="prop-label">SNR:</span>
+                        <span class="prop-value">${c.snr?.toFixed(2)}</span>
+                        <span class="prop-label">脉宽:</span>
+                        <span class="prop-value">${c.width_ms?.toFixed(2)} ms</span>
+                        ${c.matched_pulsar ? `
+                            <span class="prop-label">匹配:</span>
+                            <span class="prop-value" style="color: #22c55e;">${c.matched_pulsar}</span>
+                        ` : ''}
+                        ${c.match_confidence ? `
+                            <span class="prop-label">置信度:</span>
+                            <span class="prop-value">${c.match_confidence?.toFixed(1)}%</span>
+                        ` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        document.getElementById('taskSelect').addEventListener('change', function(e) {
+            if (e.target.value) {
+                document.getElementById('chart').innerHTML = '<div class="loading"><div class="spinner"></div><span>加载中...</span></div>';
+                loadTaskData(e.target.value);
+            }
+        });
+
+        loadTasks();
+    </script>
+</body>
+</html>

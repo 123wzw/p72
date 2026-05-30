@@ -1,0 +1,141 @@
+version: '3.8'
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: pulsar-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - pulsar-net
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: pulsar-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 12
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_MESSAGE_MAX_BYTES: 104857600
+      KAFKA_REPLICA_FETCH_MAX_BYTES: 104857600
+      KAFKA_FETCH_MESSAGE_MAX_BYTES: 104857600
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 3000
+      KAFKA_GROUP_MAX_SESSION_TIMEOUT_MS: 300000
+      KAFKA_GROUP_MIN_SESSION_TIMEOUT_MS: 6000
+      KAFKA_HEAP_OPTS: "-Xmx1G -Xms512M"
+    networks:
+      - pulsar-net
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: pulsar-kafka-ui
+    depends_on:
+      - kafka
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: pulsar-cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+    networks:
+      - pulsar-net
+
+  minio:
+    image: minio/minio:RELEASE.2024-01-01T16-36-33Z
+    container_name: pulsar-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: pulsaradmin
+      MINIO_ROOT_PASSWORD: pulsaradmin123
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio-data:/data
+    networks:
+      - pulsar-net
+
+  influxdb:
+    image: influxdb:2.7.5
+    container_name: pulsar-influxdb
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: pulsaradmin
+      DOCKER_INFLUXDB_INIT_PASSWORD: pulsaradmin123
+      DOCKER_INFLUXDB_INIT_ORG: pulsar-org
+      DOCKER_INFLUXDB_INIT_BUCKET: pulsar-features
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: pulsar-super-token
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+    networks:
+      - pulsar-net
+
+  master:
+    build:
+      context: ./master
+      dockerfile: Dockerfile
+    container_name: pulsar-master
+    depends_on:
+      - kafka
+      - minio
+      - influxdb
+    ports:
+      - "8000:8000"
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: pulsaradmin
+      MINIO_SECRET_KEY: pulsaradmin123
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_TOKEN: pulsar-super-token
+      INFLUXDB_ORG: pulsar-org
+      INFLUXDB_BUCKET: pulsar-features
+    networks:
+      - pulsar-net
+
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+    container_name: pulsar-worker
+    depends_on:
+      - kafka
+      - minio
+      - influxdb
+    deploy:
+      replicas: 3
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: pulsaradmin
+      MINIO_SECRET_KEY: pulsaradmin123
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_TOKEN: pulsar-super-token
+      INFLUXDB_ORG: pulsar-org
+      INFLUXDB_BUCKET: pulsar-features
+    networks:
+      - pulsar-net
+
+volumes:
+  minio-data:
+  influxdb-data:
+
+networks:
+  pulsar-net:
+    driver: bridge
